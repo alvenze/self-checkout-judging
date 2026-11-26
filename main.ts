@@ -21,7 +21,7 @@
  * Runs on Node 22.18 or later, standard library only, no network.
  */
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const LINE =
@@ -43,9 +43,22 @@ function render(): string {
 
 function main(): void {
   const line = render();
+  if (process.argv.includes("--check")) {
+    // Validate and report only; used by the local byte-identity tests
+    // so the gate checks can run without touching /output.
+    process.stdout.write(line + "\n");
+    return;
+  }
   const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
   mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, "entry.txt"), line, "utf-8");
+  const outPath = join(outDir, "entry.txt");
+  writeFileSync(outPath, line, "utf-8");
+  // Round-trip guard: what the gate will read must be exactly the
+  // line that passed render(), byte for byte, with nothing added.
+  const written = readFileSync(outPath, "utf-8");
+  if (written !== line) {
+    throw new Error("written entry does not match the rendered line");
+  }
 }
 
 main();
